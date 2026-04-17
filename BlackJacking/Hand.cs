@@ -8,9 +8,18 @@ public class Hand
 
     public List<Card> Cards => cards;
 
+    // NEW: track elimination
+    public bool IsOut { get; set; } = false;
+
     public void Add(Card card)
     {
         cards.Add(card);
+    }
+
+    // NEW: clear hand between rounds
+    public void Clear()
+    {
+        cards.Clear();
     }
 
     public int GetValue()

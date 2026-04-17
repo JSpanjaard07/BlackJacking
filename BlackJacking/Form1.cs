@@ -1,167 +1,252 @@
 using System;
+using System.Collections.Generic;
 using System.Windows.Forms;
 
-namespace BlackJacking;
-
-public partial class Form1 : Form
+namespace BlackJacking
 {
-    Deck deck;
-    Hand player;
-    Hand dealer;
-    bool gameActive = false;
-
-    public Form1()
+    public partial class Form1 : Form
     {
-        InitializeComponent();
+        Deck deck;
+        List<Hand> players;
+        Hand dealer;
 
-        // Hook up missing buttons
-        button4.Click += btnShuffle_Click;
-        button5.Click += btnDeal_Click;
-    }
+        bool gameActive = false;
+        Random rng = new Random();
 
-    // =========================
-    // GAME SETUP
-    // =========================
-    private void StartGame()
-    {
-        if (deck == null)
+        public Form1()
         {
-            lblStatus.Text = "Shuffle the deck first!";
-            return;
+            InitializeComponent();
+
+            button4.Click += btnShuffle_Click;
         }
 
-        player = new Hand();
-        dealer = new Hand();
-
-        // Initial deal
-        player.Add(deck.Draw());
-        player.Add(deck.Draw());
-
-        dealer.Add(deck.Draw());
-        dealer.Add(deck.Draw());
-
-        gameActive = true;
-
-        UpdateUI(false);
-        lblStatus.Text = "Game started!";
-    }
-
-    private void EndGame()
-    {
-        gameActive = false;
-    }
-
-    // =========================
-    // DISPLAY
-    // =========================
-    private void UpdateUI(bool revealDealer)
-    {
-        // PLAYER
-        lblPlayer.Text =
-            "PLAYER:\n" +
-            player.ToString() +
-            "\nValue: " + player.GetValue();
-
-        // DEALER
-        if (revealDealer)
+        // =========================
+        // GAME SETUP (NOW YOUR MAIN PLAY BUTTON)
+        // =========================
+        private void StartGame()
         {
-            lblDealer.Text =
-                "DEALER:\n" +
-                dealer.ToString() +
-                "\nValue: " + dealer.GetValue();
-        }
-        else
-        {
-            lblDealer.Text =
-                "DEALER:\n" +
-                dealer.GetFirstCardString() +
-                "\nValue: ?";
-        }
-    }
+            if (deck == null)
+            {
+                lblStatus.Text = "Shuffle the deck first!";
+                return;
+            }
 
-    // =========================
-    // BUTTONS
-    // =========================
+            // Create players only once
+            if (players == null)
+            {
+                players = new List<Hand>();
 
-    // START
-    private void button1_Click(object sender, EventArgs e)
-    {
-        StartGame();
-    }
+                for (int i = 0; i < 2; i++)
+                {
+                    players.Add(new Hand());
+                }
+            }
 
-    // EXIT
-    private void button2_Click(object sender, EventArgs e)
-    {
-        Application.Exit();
-    }
+            // Check if all players are out
+            bool allOut = true;
+            foreach (var p in players)
+            {
+                if (!p.IsOut)
+                {
+                    allOut = false;
+                    break;
+                }
+            }
 
-    // HIT
-    private void btnHit_Click(object sender, EventArgs e)
-    {
-        if (!gameActive)
-        {
-            lblStatus.Text = "Start a game first!";
-            return;
-        }
+            if (allOut)
+            {
+                lblStatus.Text = "All players are out! Shuffle to restart.";
+                return;
+            }
 
-        player.Add(deck.Draw());
+            dealer = new Hand();
 
-        if (player.GetValue() > 21)
-        {
+            // Deal cards to active players
+            foreach (var p in players)
+            {
+                if (!p.IsOut)
+                {
+                    p.Clear();
+                    p.Add(deck.Draw());
+                    p.Add(deck.Draw());
+                }
+            }
+
+            dealer.Add(deck.Draw());
+            dealer.Add(deck.Draw());
+
+            gameActive = true;
+
+            UpdateUI(false);
+
+            SimulatePlayers();
+            DealerTurn();
+
             UpdateUI(true);
-            lblStatus.Text = "Bust! You lose.";
+        }
+
+        private void EndGame()
+        {
+            gameActive = false;
+        }
+
+        // =========================
+        // PLAYER AI
+        // =========================
+        private void SimulatePlayers()
+        {
+            foreach (var p in players)
+            {
+                if (p.IsOut) continue;
+
+                bool playing = true;
+
+                while (playing)
+                {
+                    int value = p.GetValue();
+                    int decision = rng.Next(100);
+
+                    if (value >= 17)
+                    {
+                        playing = false;
+                    }
+                    else if (decision < 50)
+                    {
+                        p.Add(deck.Draw());
+
+                        if (p.GetValue() > 21)
+                            playing = false;
+                    }
+                    else
+                    {
+                        playing = false;
+                    }
+                }
+            }
+        }
+
+        // =========================
+        // DEALER
+        // =========================
+        private void DealerTurn()
+        {
+            while (dealer.GetValue() < 17)
+            {
+                dealer.Add(deck.Draw());
+            }
+
+            DetermineWinners();
+        }
+
+        // =========================
+        // RESULTS
+        // =========================
+        private void DetermineWinners()
+        {
+            int dealerScore = dealer.GetValue();
+            string result = "";
+
+            for (int i = 0; i < players.Count; i++)
+            {
+                var p = players[i];
+
+                if (p.IsOut)
+                {
+                    result += $"Player {i + 1} is OUT.\n";
+                    continue;
+                }
+
+                int playerScore = p.GetValue();
+
+                if (playerScore > 21)
+                {
+                    result += $"Player {i + 1} busts and is OUT.\n";
+                    p.IsOut = true;
+                }
+                else if (dealerScore > 21 || playerScore > dealerScore)
+                {
+                    result += $"Player {i + 1} wins.\n";
+                }
+                else if (playerScore < dealerScore)
+                {
+                    result += $"Player {i + 1} loses and is OUT.\n";
+                    p.IsOut = true;
+                }
+                else
+                {
+                    result += $"Player {i + 1} pushes.\n";
+                }
+            }
+
+            lblStatus.Text = result;
             EndGame();
         }
-        else
+
+        // =========================
+        // DISPLAY
+        // =========================
+        private void UpdateUI(bool revealDealer)
         {
-            UpdateUI(false);
-            lblStatus.Text = "You hit.";
-        }
-    }
+            string playerText = "";
 
-    // STAND
-    private void btnStand_Click(object sender, EventArgs e)
-    {
-        if (!gameActive)
+            for (int i = 0; i < players.Count; i++)
+            {
+                var p = players[i];
+
+                if (p.IsOut)
+                {
+                    playerText += $"PLAYER {i + 1}: OUT\n\n";
+                    continue;
+                }
+
+                playerText +=
+                    $"PLAYER {i + 1}:\n" +
+                    p.ToString() +
+                    "\nValue: " + p.GetValue() +
+                    "\n\n";
+            }
+
+            lblPlayer.Text = playerText;
+
+            if (revealDealer)
+            {
+                lblDealer.Text =
+                    "DEALER:\n" +
+                    dealer.ToString() +
+                    "\nValue: " + dealer.GetValue();
+            }
+            else
+            {
+                lblDealer.Text =
+                    "DEALER:\n" +
+                    dealer.GetFirstCardString() +
+                    "\nValue: ?";
+            }
+        }
+
+        // =========================
+        // BUTTONS
+        // =========================
+
+        // START = PLAY ROUND
+        private void button1_Click(object sender, EventArgs e)
         {
-            lblStatus.Text = "Start a game first!";
-            return;
+            StartGame();
         }
 
-        while (dealer.GetValue() < 17)
+        private void button2_Click(object sender, EventArgs e)
         {
-            dealer.Add(deck.Draw());
+            Application.Exit();
         }
 
-        int playerScore = player.GetValue();
-        int dealerScore = dealer.GetValue();
+        private void btnShuffle_Click(object sender, EventArgs e)
+        {
+            deck = new Deck();
+            deck.Shuffle();
 
-        string result;
+            players = null;
 
-        if (dealerScore > 21 || playerScore > dealerScore)
-            result = "You win!";
-        else if (playerScore < dealerScore)
-            result = "Dealer wins!";
-        else
-            result = "Push (tie)!";
-
-        UpdateUI(true);
-        lblStatus.Text = result;
-
-        EndGame();
-    }
-
-    // SHUFFLE
-    private void btnShuffle_Click(object sender, EventArgs e)
-    {
-        deck = new Deck();
-        deck.Shuffle();
-        lblStatus.Text = "Deck shuffled!";
-    }
-
-    // DEAL
-    private void btnDeal_Click(object sender, EventArgs e)
-    {
-        StartGame();
+            lblStatus.Text = "Deck shuffled! New game.";
+        }
     }
 }
